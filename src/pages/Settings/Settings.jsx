@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import { FiUser, FiBell, FiShield, FiGlobe, FiMail, FiLock, FiSave } from 'react-icons/fi';
+import { FiUser, FiBell, FiShield, FiSave, FiLock } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../api';
 
 const Settings = () => {
-  const { user } = useAuth();
+  // ✅ Extract updateUser from context
+  const { user, updateUser } = useAuth();
+  
   const [activeTab, setActiveTab] = useState('profile');
   const [loading, setLoading] = useState(false);
+  
   const [profileData, setProfileData] = useState({
     name: user?.name || '',
     email: user?.email || '',
     mobile: user?.mobile || '',
   });
+  
   const [passwordData, setPasswordData] = useState({
     oldPassword: '',
     newPassword: '',
@@ -29,10 +33,18 @@ const Settings = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.put('/users/profile', profileData);
+      const response = await api.put('/users/profile', profileData);
+      
+      // ✅ Get the updated user data from the API response
+      // (Assuming your backend returns the updated user object inside response.data.data)
+      const updatedUser = response.data?.data || profileData;
+      
+      // ✅ Update global state & localStorage
+      updateUser(updatedUser);
+      
       toast.success('Profile updated successfully');
     } catch (error) {
-      toast.error('Failed to update profile');
+      toast.error(error.response?.data?.error || 'Failed to update profile');
     } finally {
       setLoading(false);
     }
@@ -128,7 +140,7 @@ const Settings = () => {
                 disabled={loading}
                 className="px-6 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition disabled:opacity-50 flex items-center gap-2"
               >
-                <FiSave /> Save Changes
+                <FiSave /> {loading ? 'Saving...' : 'Save Changes'}
               </button>
             </form>
           )}

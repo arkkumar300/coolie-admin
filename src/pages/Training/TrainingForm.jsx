@@ -2,32 +2,15 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
-
-import {
-  ArrowLeft,
-  Save,
-  Plus,
-  Trash2,
-  Edit,
-  X,
-  Video,
-  Play,
-  Loader2,
-  BookOpen,
-  Calendar,
-  Link as LinkIcon,
-  Clock,
-  Users,
-  CheckCircle,
-  Image as ImageIcon,
-} from "lucide-react";
+import {ArrowLeft,Save,Plus,Trash2,Edit,X,Video,Play,Loader2,BookOpen,Calendar,Link as LinkIcon,Clock,Users,CheckCircle,Image as ImageIcon} from "lucide-react";
 
 
 // ============================================================
 // API
 // ============================================================
 
-const API_BASE_URL =import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+// const API_BASE_URL =import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+const API_BASE_URL =import.meta.env.VITE_API_URL || "https://api.coolieglobal.com/api";
 
 const api = axios.create({
   baseURL: API_BASE_URL,

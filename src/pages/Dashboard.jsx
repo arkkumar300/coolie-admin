@@ -1,23 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  FiUsers,
-  FiUserCheck,
-  FiCalendar,
-  FiDollarSign,
-  FiTrendingUp,
-  FiTrendingDown,
-  FiClock,
-  FiCheckCircle,
-  FiXCircle,
-} from 'react-icons/fi';
+import {FiUsers,FiUserCheck,FiCalendar,FiDollarSign,FiClock,FiCheckCircle,FiXCircle} from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import StatCard from '../components/Dashboard/StatCard';
 import RevenueChart from '../components/Charts/RevenueChart';
 import BookingChart from '../components/Charts/BookingChart';
 import RecentActivity from '../components/Dashboard/RecentActivity';
 import Loader from '../components/Common/Loader';
-import api from '../api';
+import { dashboardAPI } from '../api/dashboard';
 
 const Dashboard = () => {
   const [loading, setLoading] = useState(true);
@@ -31,7 +21,10 @@ const Dashboard = () => {
     completedBookings: 0,
     cancelledBookings: 0,
   });
+  
   const [recentBookings, setRecentBookings] = useState([]);
+  const [revenueData, setRevenueData] = useState([]);
+  const [bookingTrendData, setBookingTrendData] = useState([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -41,39 +34,33 @@ const Dashboard = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const [usersRes, workersRes, bookingsRes, paymentsRes] = await Promise.all([
-        api.get('/users', { params: { limit: 1 } }),
-        api.get('/workers', { params: { limit: 1 } }),
-        api.get('/bookings', { params: { limit: 10 } }),
-        api.get('/payments/report'),
-      ]);
+      const response = await dashboardAPI.getStats();
+      const { data } = response.data;
 
-      const users = usersRes.data.data || { totalItems: 0 };
-      const workers = workersRes.data.data || { totalItems: 0 };
-      const bookings = bookingsRes.data.data || { totalItems: 0, rows: [] };
-      const payments = paymentsRes.data.data || { summary: {} };
+      if (!data) throw new Error('Invalid dashboard response');
 
-      // Calculate today's bookings
-      const today = new Date().toISOString().split('T')[0];
-      const todayBookings = bookings.rows?.filter(b => 
-        b.scheduledDate === today
-      ) || [];
+      // Update stats
+      setStats({
+        totalUsers: data.cards.totalUsers || 0,
+        totalWorkers: data.cards.totalWorkers || 0,
+        totalBookings: data.cards.totalBookings || 0,
+        totalRevenue: parseFloat(data.cards.totalRevenue) || 0,
+        bookingsToday: data.cards.todaysBookings || 0,
+        pendingBookings: data.cards.pendingBookings || 0,
+        completedBookings: data.cards.completedBookings || 0,
+        cancelledBookings: data.cards.cancelledBookings || 0,
+      });
+console.log("rrr::",data.charts.revenueOverview);
+      // Update charts
+      setRevenueData(data.charts.revenueOverview || []);
+      setBookingTrendData(data.charts.bookingTrends || []);
 
-      const statsData = {
-        totalUsers: users.totalItems || 0,
-        totalWorkers: workers.totalItems || 0,
-        totalBookings: bookings.totalItems || 0,
-        totalRevenue: payments.summary?.totalAmount || 0,
-        bookingsToday: todayBookings.length,
-        pendingBookings: bookings.rows?.filter(b => b.status === 'pending').length || 0,
-        completedBookings: bookings.rows?.filter(b => b.status === 'completed').length || 0,
-        cancelledBookings: bookings.rows?.filter(b => b.status === 'cancelled').length || 0,
-      };
+      // Update recent bookings
+      setRecentBookings(data.recentBookings || []);
 
-      setStats(statsData);
-      setRecentBookings(bookings.rows?.slice(0, 5) || []);
     } catch (error) {
-      toast.error('Failed to load dashboard data');
+      console.error('Dashboard fetch error:', error);
+      toast.error(error.response?.data?.message || 'Failed to load dashboard data');
     } finally {
       setLoading(false);
     }
@@ -105,7 +92,7 @@ const Dashboard = () => {
     },
     {
       title: 'Total Revenue',
-      value: `₹${stats.totalRevenue.toLocaleString()}`,
+      value: `₹${stats.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
       icon: FiDollarSign,
       color: 'bg-yellow-500',
       link: '/payments',
@@ -175,11 +162,11 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="dashboard-card">
           <h3 className="text-lg font-semibold text-gray-800 mb-4">Revenue Overview</h3>
-          <RevenueChart />
+          <RevenueChart data={revenueData} />
         </div>
         <div className="dashboard-card">
           <h3 className="text-lg font-semibold text-gray-800 mb-4">Booking Trends</h3>
-          <BookingChart />
+          <BookingChart data={bookingTrendData} />
         </div>
       </div>
 

@@ -55,8 +55,20 @@ export const AuthProvider = ({ children }) => {
     toast.success('Logged out successfully');
   };
 
+  // ✅ NEW: Function to update user state and localStorage
+  const updateUser = (updatedUserData) => {
+    // Merge new data with existing to avoid losing fields like 'role' or 'token' if they aren't passed back
+    const newUser = { ...user, ...updatedUserData };
+    
+    // Update state
+    setUser(newUser);
+    
+    // Update localStorage
+    localStorage.setItem('adminUser', JSON.stringify(newUser));
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { FiSearch, FiEdit2, FiTrash2, FiUser, FiMail, FiPhone } from 'react-icons/fi';
+import { FiEdit2, FiTrash2, FiUser } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../api';
 import Loader from '../../components/Common/Loader';
 import SearchBar from '../../components/Common/SearchBar';
 import Pagination from '../../components/Common/Pagination';
 import Modal from '../../components/Common/Modal';
+import userAPI from '../../api/users';
 
 const UsersList = () => {
   const [users, setUsers] = useState([]);
@@ -27,9 +28,13 @@ const UsersList = () => {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/users', { params: filters });
-      const data = response.data.data;
-      setUsers(data.rows || []);
+      const response = await userAPI.getAll();
+
+      // API returns { success: true, data: { totalItems, items, ... } }
+      const {data} = response.data;
+      
+      // FIXED: API uses 'items', not 'rows'
+      setUsers(data.items || []);
       setPagination({
         currentPage: data.currentPage || 1,
         totalPages: data.totalPages || 1,
@@ -107,9 +112,17 @@ const UsersList = () => {
                 <tr key={user.id} className="hover:bg-gray-50 transition">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
-                      <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                        <FiUser className="text-primary-600" />
-                      </div>
+                      {user.profileImage ? (
+                        <img 
+                          src={user.profileImage} 
+                          alt={user.name} 
+                          className="w-10 h-10 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
+                          <FiUser className="text-primary-600" />
+                        </div>
+                      )}
                       <div className="ml-3">
                         <p className="text-sm font-medium text-gray-900">{user.name}</p>
                         {user.email && (
@@ -133,13 +146,20 @@ const UsersList = () => {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                      user.isVerified 
-                        ? 'bg-green-100 text-green-800' 
-                        : 'bg-yellow-100 text-yellow-800'
-                    }`}>
-                      {user.isVerified ? 'Verified' : 'Pending'}
-                    </span>
+                    {/* Shows 'Deactivated' if isActive is false, otherwise verifies status */}
+                    {user.isActive === false ? (
+                      <span className="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800">
+                        Deactivated
+                      </span>
+                    ) : (
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                        user.isVerified 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {user.isVerified ? 'Verified' : 'Pending'}
+                      </span>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(user.createdAt).toLocaleDateString()}

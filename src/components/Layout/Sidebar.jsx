@@ -1,23 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import {
-  FiGrid,
-  FiUsers,
-  FiUserCheck,
-  FiCalendar,
-  FiDollarSign,
-  FiStar,
-  FiHelpCircle,
-  FiGift,
-  FiBookOpen,
-  FiFileText,
-  FiSettings,
-  FiLogOut,
-  FiX,
-  FiLayers,
-  FiBriefcase,
-  FiBell,
-} from 'react-icons/fi';
+import {FiGrid,FiUsers,FiUserCheck,FiCalendar,FiDollarSign,FiStar,FiHelpCircle,FiGift,FiBookOpen,FiFileText,FiSettings,FiLogOut,FiX,FiLayers,FiBriefcase,FiBell} from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
@@ -84,16 +67,16 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       icon: FiGift,
       label: 'Promotions',
     },
-    {
-      path: '/training',
-      icon: FiBookOpen,
-      label: 'Training',
-    },
-    {
-      path: '/faq',
-      icon: FiHelpCircle,
-      label: 'FAQs',
-    },
+    // {
+    //   path: '/training',
+    //   icon: FiBookOpen,
+    //   label: 'Training',
+    // },
+    // {
+    //   path: '/faq',
+    //   icon: FiHelpCircle,
+    //   label: 'FAQs',
+    // },
     {
       path: '/settings',
       icon: FiSettings,

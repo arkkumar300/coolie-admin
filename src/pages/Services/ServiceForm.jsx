@@ -1,31 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
-  FiArrowLeft,
-  FiSave,
-  FiX,
-  FiPlus,
-  FiTrash2,
+  FiArrowLeft, FiSave, FiX, FiUploadCloud, FiCode, FiEdit3,
+  FiPlus, FiTrash2, FiUser, FiGrid, FiDollarSign
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../api';
+import { uploadAPI } from '../../api/upload';
 import Loader from '../../components/Common/Loader';
-
-const DEFAULT_METADATA = {
-  formFields: [],
-  priceCalculation: {
-    type: 'fixed',
-  },
-  maxBookingsPerSlot: 3,
-};
 
 const ServiceForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const imageInputRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [categories, setCategories] = useState([]);
+
+  const [editorMode, setEditorMode] = useState('visual');
+  const [metadataJson, setMetadataJson] = useState('');
+
+  // Toggles for complex pricing
+  const [hasGenderPrice, setHasGenderPrice] = useState(false);
+  const [hasPerSqftPrice, setHasPerSqftPrice] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -36,24 +35,27 @@ const ServiceForm = () => {
     categoryId: '',
     image: '',
     isActive: true,
-    metadata: DEFAULT_METADATA,
+    metadata: {
+      formFields: [],
+      priceCalculation: { type: 'fixed' },
+    },
   });
 
   useEffect(() => {
     fetchCategories();
-
-    if (id) {
-      fetchService();
-    }
+    if (id) fetchService();
   }, [id]);
+
+  // Helper to sync state -> JSON string
+  const syncJson = (meta) => {
+    setMetadataJson(JSON.stringify(meta, null, 2));
+  };
 
   const fetchCategories = async () => {
     try {
-      const response = await api.get('/categories');
-
-      setCategories(response.data?.data || []);
+      const res = await api.get('/categories');
+      setCategories(res.data?.data || []);
     } catch (error) {
-      console.error(error);
       toast.error('Failed to fetch categories');
     }
   };
@@ -61,14 +63,15 @@ const ServiceForm = () => {
   const fetchService = async () => {
     try {
       setLoading(true);
+      const res = await api.get(`/services/${id}`);
+      const service = res.data?.data;
 
-      const response = await api.get(`/services/${id}`);
+      if (!service) throw new Error('Service not found');
 
-      const service = response.data?.data;
-
-      if (!service) {
-        throw new Error('Service not found');
-      }
+      const loadedMetadata = service.metadata || {
+        formFields: [],
+        priceCalculation: { type: 'fixed' },
+      };
 
       setFormData({
         name: service.name || '',
@@ -78,42 +81,26 @@ const ServiceForm = () => {
         duration: service.duration ?? '',
         categoryId: service.categoryId || '',
         image: service.image || '',
-        isActive:
-          service.isActive !== undefined
-            ? service.isActive
-            : true,
-
-        metadata: {
-          formFields:
-            (service.metadata?.formFields || []).map((field) => ({
-              ...field,
-              options: Array.isArray(field.options)
-                ? field.options
-                : typeof field.options === 'string'
-                  ? field.options
-                      .split(',')
-                      .map((option) => option.trim())
-                      .filter(Boolean)
-                  : [],
-            })),
-
-          priceCalculation:
-            service.metadata?.priceCalculation || {
-              type: 'fixed',
-            },
-
-          maxBookingsPerSlot:
-            service.metadata?.maxBookingsPerSlot || 3,
-        },
+        isActive: service.isActive !== undefined ? service.isActive : true,
+        metadata: loadedMetadata,
       });
+
+      // Detect existing complex pricing to set toggles
+      const calc = loadedMetadata.priceCalculation;
+      if (calc?.type === 'conditional') {
+        if (calc.cases?.Hourly?.type === 'hourly_gender' || calc.cases?.Daily?.type === 'daily_gender') {
+          setHasGenderPrice(true);
+        }
+        if (calc.cases?.['Area (sq ft)']?.type === 'per_sqft_gender') {
+          setHasPerSqftPrice(true);
+        }
+      } else if (calc?.type === 'hourly_gender' || calc?.type === 'daily_gender') {
+        setHasGenderPrice(true);
+      }
+
+      syncJson(loadedMetadata);
     } catch (error) {
-      console.error(error);
-
-      toast.error(
-        error.response?.data?.error ||
-          'Failed to fetch service'
-      );
-
+      toast.error('Failed to fetch service');
       navigate('/services');
     } finally {
       setLoading(false);
@@ -121,880 +108,386 @@ const ServiceForm = () => {
   };
 
   const handleChange = (e) => {
-    const {
-      name,
-      value,
-      type,
-      checked,
-    } = e.target;
-
+    const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]:
-        type === 'checkbox'
-          ? checked
-          : value,
+      [name]: type === 'checkbox' ? checked : value,
     }));
   };
 
-  // ----------------------------------------
-  // METADATA
-  // ----------------------------------------
+  // ── IMAGE UPLOAD ──
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return toast.error('Max 5MB');
+
+    setUploadingImage(true);
+    try {
+      const response = await uploadAPI.uploadSingle(file);
+      const uploadedUrl = response.data.data.url || response.data.data.filePath;
+      if (!uploadedUrl) throw new Error('No URL returned');
+      setFormData((prev) => ({ ...prev, image: uploadedUrl }));
+      toast.success('Image uploaded');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Upload failed');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = null;
+    }
+  };
+
+  // ── JSON EDITOR ──
+  const handleJsonChange = (e) => {
+    const val = e.target.value;
+    setMetadataJson(val);
+    try {
+      const parsed = JSON.parse(val);
+      setFormData((prev) => ({ ...prev, metadata: parsed }));
+    } catch (err) { /* ignore parse errors while typing */ }
+  };
+
+  // ── VISUAL BUILDER LOGIC ──
+  
+  const updateMetadata = (newMetadata) => {
+    setFormData((prev) => ({ ...prev, metadata: newMetadata }));
+    syncJson(newMetadata);
+  };
 
   const addFormField = () => {
-    setFormData((prev) => ({
-      ...prev,
-
-      metadata: {
-        ...prev.metadata,
-
-        formFields: [
-          ...prev.metadata.formFields,
-
-          {
-            name: '',
-            label: '',
-            type: 'text',
-            required: false,
-            options: [],
-          },
-        ],
-      },
-    }));
-  };
-
-  const updateFormField = (
-    index,
-    field,
-    value
-  ) => {
-    setFormData((prev) => {
-      const fields = [
-        ...prev.metadata.formFields,
-      ];
-
-      fields[index] = {
-        ...fields[index],
-        [field]:
-          field === 'required'
-            ? value
-            : value,
-      };
-
-      return {
-        ...prev,
-
-        metadata: {
-          ...prev.metadata,
-          formFields: fields,
-        },
-      };
+    const newField = { key: '', label: '', type: 'text', required: false, options: [] };
+    updateMetadata({
+      ...formData.metadata,
+      formFields: [...formData.metadata.formFields, newField],
     });
   };
 
+  const updateFormField = (index, field, value) => {
+    const fields = [...formData.metadata.formFields];
+    fields[index] = { ...fields[index], [field]: value };
+    updateMetadata({ ...formData.metadata, formFields: fields });
+  };
+
   const removeFormField = (index) => {
-    setFormData((prev) => ({
-      ...prev,
-
-      metadata: {
-        ...prev.metadata,
-
-        formFields:
-          prev.metadata.formFields.filter(
-            (_, i) => i !== index
-          ),
-      },
-    }));
+    const fields = formData.metadata.formFields.filter((_, i) => i !== index);
+    updateMetadata({ ...formData.metadata, formFields: fields });
   };
 
-  // Convert comma-separated options into an array for select fields
-  const handleSelectOptionsChange = (index, value) => {
-    const options = value
-      .split(',')
-      .map((option) => option.trim())
-      .filter(Boolean);
-
-    updateFormField(index, 'options', options);
+  // Option Management for Selects
+  const addSelectOption = (fieldIndex) => {
+    const fields = [...formData.metadata.formFields];
+    const currentOptions = fields[fieldIndex].options || [];
+    fields[fieldIndex].options = [...currentOptions, { value: '', price: 0 }];
+    updateMetadata({ ...formData.metadata, formFields: fields });
   };
 
-  // Preview the actual customer input based on the selected field type
-  const renderFieldPreview = (field) => {
-    const commonClass =
-      'w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-700';
+  const updateSelectOption = (fieldIndex, optionIndex, key, val) => {
+    const fields = [...formData.metadata.formFields];
+    fields[fieldIndex].options[optionIndex][key] = val;
+    updateMetadata({ ...formData.metadata, formFields: fields });
+  };
 
-    switch (field.type) {
-      case 'number':
-        return (
-          <input
-            type="number"
-            placeholder={field.label || 'Enter number'}
-            className={commonClass}
-            
-          />
-        );
+  const removeSelectOption = (fieldIndex, optionIndex) => {
+    const fields = [...formData.metadata.formFields];
+    fields[fieldIndex].options = fields[fieldIndex].options.filter((_, i) => i !== optionIndex);
+    updateMetadata({ ...formData.metadata, formFields: fields });
+  };
 
-      case 'date':
-        return (
-          <input
-            type="date"
-            className={commonClass}
-            disabled
-          />
-        );
+  // ── AUTO-GENERATE COMPLEX JSON ──
+  const applyComplexPricing = () => {
+    let newFields = [...formData.metadata.formFields];
+    let newCalc = { ...formData.metadata.priceCalculation };
 
-      case 'time':
-        return (
-          <input
-            type="time"
-            className={commonClass}
-            disabled
-          />
-        );
+    // 1. Handle Gender Toggle
+    if (hasGenderPrice) {
+      // Add workerGender field if not present
+      if (!newFields.find(f => f.key === 'workerGender')) {
+        newFields.push({
+          key: 'workerGender',
+          label: 'Worker Gender',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'Male', price: 0 },
+            { value: 'Female', price: 0 }
+          ]
+        });
+      }
 
-      case 'textarea':
-        return (
-          <textarea
-            rows="3"
-            placeholder={field.label || 'Enter details'}
-            className={commonClass}
-            disabled
-          />
-        );
+      // Add Billing Basis field if not present (needed for conditional logic)
+      if (!newFields.find(f => f.key === 'billingBasis')) {
+        newFields.push({
+          key: 'billingBasis',
+          label: 'Billing Basis',
+          type: 'select',
+          required: true,
+          options: [
+            { value: 'Hourly', price: 0 },
+            { value: 'Daily', price: 0 }
+          ]
+        });
+      }
 
-      case 'select':
-        return (
-          <select className={commonClass} disabled defaultValue="">
-            <option value="">
-              {field.label
-                ? `Select ${field.label}`
-                : 'Select an option'}
-            </option>
-            {(field.options || []).map((option, optionIndex) => (
-              <option key={optionIndex} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        );
+      // Add Hourly/Daily inputs
+      if (!newFields.find(f => f.key === 'workerHours')) newFields.push({ key: 'workerHours', label: 'No. of Hours', type: 'number' });
+      if (!newFields.find(f => f.key === 'workerDays')) newFields.push({ key: 'workerDays', label: 'No. of Days', type: 'number' });
 
-      case 'text':
-      default:
-        return (
-          <input
-            type="text"
-            placeholder={field.label || 'Enter text'}
-            className={commonClass}
-            disabled
-          />
-        );
+      // Set Pricing Calculation
+      newCalc = {
+        type: 'conditional',
+        field: 'billingBasis',
+        cases: {
+          Hourly: { type: 'hourly_gender', rates: { male: 150, female: 125 }, hoursField: 'workerHours' },
+          Daily: { type: 'daily_gender', rates: { male: 1500, female: 1000 }, daysField: 'workerDays' },
+        }
+      };
     }
+
+    // 2. Handle Per Sqft Toggle (Overrides Gender if both selected, or merges)
+    if (hasPerSqftPrice) {
+      // Add Area field if not present
+      if (!newFields.find(f => f.key === 'area')) {
+        newFields.push({ key: 'area', label: 'Area (sq ft)', type: 'number' });
+      }
+
+      // If both toggles are on, we merge them into a 3-way conditional
+      if (hasGenderPrice) {
+        newCalc = {
+          type: 'conditional',
+          field: 'billingBasis',
+          cases: {
+            'Area (sq ft)': { type: 'per_sqft_gender', rates: { male: 35, female: 30 }, areaField: 'area' },
+            Hourly: { type: 'hourly_gender', rates: { male: 180, female: 150 }, hoursField: 'workerHours' },
+            Daily: { type: 'daily_gender', rates: { male: 1200, female: 1000 }, daysField: 'workerDays' },
+          }
+        };
+        // Ensure Area is an option in billingBasis
+        const basisField = newFields.find(f => f.key === 'billingBasis');
+        if (basisField && !basisField.options.find(o => o.value === 'Area (sq ft)')) {
+          basisField.options.unshift({ value: 'Area (sq ft)', price: 0 });
+        }
+      } else {
+        newCalc = { type: 'per_sqft', rate: 35, areaField: 'area' };
+      }
+    }
+
+    updateMetadata({ formFields: newFields, priceCalculation: newCalc });
+    toast.success('Pricing rules and fields injected!');
   };
 
-  // ----------------------------------------
-  // PRICE CALCULATION
-  // ----------------------------------------
-
-  const handlePriceCalculationChange = (
-    e
-  ) => {
-    const { name, value } = e.target;
-
-    setFormData((prev) => ({
-      ...prev,
-
-      metadata: {
-        ...prev.metadata,
-
-        priceCalculation: {
-          ...prev.metadata.priceCalculation,
-          [name]: value,
-        },
-      },
-    }));
-  };
-
-  const handleMaxBookingsChange = (e) => {
-    setFormData((prev) => ({
-      ...prev,
-
-      metadata: {
-        ...prev.metadata,
-
-        maxBookingsPerSlot:
-          parseInt(e.target.value, 10) || 1,
-      },
-    }));
-  };
-
-  // ----------------------------------------
-  // SUBMIT
-  // ----------------------------------------
-
+  // ── SUBMIT ──
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!formData.name.trim()) {
-      toast.error('Service name is required');
-      return;
+    if (!formData.name.trim() || !formData.slug.trim() || !formData.categoryId) {
+      return toast.error('Name, Slug, and Category are required');
     }
 
-    if (!formData.slug.trim()) {
-      toast.error('Service slug is required');
-      return;
-    }
-
-    if (!formData.categoryId) {
-      toast.error('Please select a category');
-      return;
+    let finalMetadata = formData.metadata;
+    if (editorMode === 'json') {
+      try { finalMetadata = JSON.parse(metadataJson); }
+      catch (err) { return toast.error('Invalid JSON. Please fix before saving.'); }
     }
 
     setSaving(true);
-
     try {
       const payload = {
         name: formData.name.trim(),
-
         slug: formData.slug.trim(),
-
-        description:
-          formData.description.trim(),
-
-        categoryId:
-          Number(formData.categoryId),
-
-        basePrice:
-          parseFloat(formData.basePrice) || 0,
-
-        duration:
-          formData.duration
-            ? parseInt(
-                formData.duration,
-                10
-              )
-            : null,
-
-        image:
-          formData.image.trim() || null,
-
-        isActive:
-          Boolean(formData.isActive),
-
-        metadata: {
-          formFields:
-            formData.metadata.formFields,
-
-          priceCalculation:
-            formData.metadata.priceCalculation,
-
-          maxBookingsPerSlot:
-            Number(
-              formData.metadata
-                .maxBookingsPerSlot
-            ) || 3,
-        },
+        description: formData.description.trim(),
+        categoryId: Number(formData.categoryId),
+        basePrice: parseFloat(formData.basePrice) || 0,
+        duration: formData.duration ? parseInt(formData.duration, 10) : null,
+        image: formData.image || null,
+        isActive: Boolean(formData.isActive),
+        metadata: finalMetadata,
       };
 
-      console.log(
-        'Service Payload:',
-        payload
-      );
-
-      if (id) {
-        await api.put(
-          `/services/${id}`,
-          payload
-        );
-
-        toast.success(
-          'Service updated successfully'
-        );
-      } else {
-        await api.post(
-          '/services',
-          payload
-        );
-
-        toast.success(
-          'Service created successfully'
-        );
-      }
-
+      if (id) await api.put(`/services/${id}`, payload);
+      else await api.post('/services', payload);
+      
+      toast.success(`Service ${id ? 'updated' : 'created'}`);
       navigate('/services');
     } catch (error) {
-      console.error(error);
-
-      toast.error(
-        error.response?.data?.error ||
-          'Failed to save service'
-      );
+      toast.error(error.response?.data?.error || 'Failed to save service');
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return <Loader />;
-  }
+  if (loading) return <Loader />;
 
   return (
     <div className="space-y-6">
-
-      {/* HEADER */}
-
       <div className="flex items-center gap-4">
-
-        <Link
-          to="/services"
-          className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition"
-        >
-          <FiArrowLeft className="w-5 h-5" />
-        </Link>
-
+        <Link to="/services" className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg"><FiArrowLeft /></Link>
         <div>
-          <h2 className="text-2xl font-bold text-gray-800">
-            {id
-              ? 'Edit Service'
-              : 'Add New Service'}
-          </h2>
-
-          <p className="text-gray-500">
-            {id
-              ? 'Update service details'
-              : 'Create a new service'}
-          </p>
+          <h2 className="text-2xl font-bold text-gray-800">{id ? 'Edit Service' : 'Add New Service'}</h2>
+          <p className="text-gray-500">Manage details and pricing rules</p>
         </div>
-
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-6"
-      >
-
-        {/* BASIC INFORMATION */}
-
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Basic Info */}
         <div className="bg-white rounded-xl shadow-sm p-6">
-
-          <h3 className="text-lg font-semibold text-gray-800 mb-5">
-            Basic Information
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-            {/* SERVICE NAME */}
-
+          <h3 className="text-lg font-semibold mb-4">Basic Information</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Service Name *
-              </label>
-
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                placeholder="e.g. House Shifting"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                required
-              />
+              <label className="text-sm font-medium">Name *</label>
+              <input type="text" name="name" value={formData.name} onChange={handleChange} required className="w-full px-4 py-2 border rounded-lg" />
             </div>
-
-            {/* SLUG */}
-
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Slug *
-              </label>
-
-              <input
-                type="text"
-                name="slug"
-                value={formData.slug}
-                onChange={handleChange}
-                placeholder="e.g. house-shifting"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                required
-              />
+              <label className="text-sm font-medium">Slug *</label>
+              <input type="text" name="slug" value={formData.slug} onChange={handleChange} required className="w-full px-4 py-2 border rounded-lg" />
             </div>
-
-            {/* CATEGORY */}
-
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Category *
-              </label>
-
-              <select
-                name="categoryId"
-                value={formData.categoryId}
-                onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                required
-              >
-                <option value="">
-                  Select a category
-                </option>
-
-                {categories.map(
-                  (category) => (
-                    <option
-                      key={category.id}
-                      value={category.id}
-                    >
-                      {category.name}
-                    </option>
-                  )
-                )}
+              <label className="text-sm font-medium">Category *</label>
+              <select name="categoryId" value={formData.categoryId} onChange={handleChange} required className="w-full px-4 py-2 border rounded-lg">
+                <option value="">Select Category</option>
+                {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
-
-            {/* IMAGE */}
-
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Image URL
-              </label>
-
-              <input
-                type="text"
-                name="image"
-                value={formData.image}
-                onChange={handleChange}
-                placeholder="https://example.com/image.jpg"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-              />
+              <label className="text-sm font-medium">Base Price (₹) *</label>
+              <input type="number" name="basePrice" value={formData.basePrice} onChange={handleChange} required className="w-full px-4 py-2 border rounded-lg" />
             </div>
-
-            {/* PRICE */}
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Base Price (₹) *
-              </label>
-
-              <input
-                type="number"
-                name="basePrice"
-                value={formData.basePrice}
-                onChange={handleChange}
-                min="0"
-                step="0.01"
-                placeholder="500"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                required
-              />
-            </div>
-
-            {/* DURATION */}
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Duration (minutes)
-              </label>
-
-              <input
-                type="number"
-                name="duration"
-                value={formData.duration}
-                onChange={handleChange}
-                min="0"
-                placeholder="60"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
-
           </div>
-
-          {/* DESCRIPTION */}
-
-          <div className="mt-6">
-
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Description
-            </label>
-
-            <textarea
-              name="description"
-              value={formData.description}
-              onChange={handleChange}
-              rows="4"
-              placeholder="Describe this service..."
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
-
-          </div>
-
-          {/* ACTIVE */}
-
-          <div className="mt-6 flex items-center">
-
-            <input
-              type="checkbox"
-              name="isActive"
-              checked={formData.isActive}
-              onChange={handleChange}
-              className="w-4 h-4 text-primary-500 border-gray-300 rounded focus:ring-primary-500"
-            />
-
-            <label className="ml-2 text-sm text-gray-700">
-              Active Service
-            </label>
-
-          </div>
-
-        </div>
-
-        {/* SERVICE METADATA */}
-
-        <div className="bg-white rounded-xl shadow-sm p-6">
-
-          <div className="flex items-center justify-between mb-5">
-
-            <div>
-              <h3 className="text-lg font-semibold text-gray-800">
-                Service Configuration
-              </h3>
-
-              <p className="text-sm text-gray-500 mt-1">
-                Configure service-specific booking fields and pricing.
-              </p>
-            </div>
-
-          </div>
-
-          {/* PRICE CALCULATION */}
-
-          <div className="border border-gray-200 rounded-lg p-4">
-
-            <h4 className="font-medium text-gray-800 mb-4">
-              Price Calculation
-            </h4>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-              <div>
-
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Calculation Type
-                </label>
-
-                <select
-                  name="type"
-                  value={
-                    formData.metadata
-                      .priceCalculation
-                      .type
-                  }
-                  onChange={
-                    handlePriceCalculationChange
-                  }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                >
-                  <option value="fixed">
-                    Fixed Price
-                  </option>
-
-                  <option value="quantity">
-                    Quantity Based
-                  </option>
-
-                  <option value="distance">
-                    Distance Based
-                  </option>
-
-                  <option value="custom">
-                    Custom
-                  </option>
-                </select>
-
-              </div>
-
-              <div>
-
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Maximum Bookings Per Slot
-                </label>
-
-                <input
-                  type="number"
-                  min="1"
-                  name="maxBookingsPerSlot"
-                  value={
-                    formData.metadata
-                      .maxBookingsPerSlot
-                  }
-                  onChange={
-                    handleMaxBookingsChange
-                  }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* FORM FIELDS */}
-
-          <div className="mt-6">
-
-            <div className="flex items-center justify-between mb-4">
-
-              <div>
-                <h4 className="font-medium text-gray-800">
-                  Customer Booking Fields
-                </h4>
-
-                <p className="text-sm text-gray-500">
-                  Add information customers must provide when booking.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={addFormField}
-                className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition flex items-center gap-2"
-              >
-                <FiPlus />
-                Add Field
-              </button>
-
-            </div>
-
-            {formData.metadata.formFields.length ===
-            0 ? (
-              <div className="border border-dashed border-gray-300 rounded-lg p-8 text-center text-gray-400">
-                No custom booking fields added.
+          
+          <div className="mt-4">
+            <label className="text-sm font-medium mb-2 block">Image</label>
+            {formData.image ? (
+              <div className="relative inline-block border rounded-lg p-2">
+                <img src={formData.image} className="h-20 w-32 object-cover rounded" />
+                <button type="button" onClick={() => setFormData(p => ({...p, image: ''}))} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1"><FiX size={12}/></button>
               </div>
             ) : (
-              <div className="space-y-4">
-
-                {formData.metadata.formFields.map(
-                  (field, index) => (
-                    <div
-                      key={index}
-                      className="border border-gray-200 rounded-lg p-4"
-                    >
-
-                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-
-                        {/* FIELD NAME */}
-
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">
-                            Field Name
-                          </label>
-
-                          <input
-                            type="text"
-                            value={
-                              field.name
-                            }
-                            onChange={(e) =>
-                              updateFormField(
-                                index,
-                                'name',
-                                e.target.value
-                              )
-                            }
-                            placeholder="weight"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                          />
-                        </div>
-
-                        {/* LABEL */}
-
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">
-                            Label
-                          </label>
-
-                          <input
-                            type="text"
-                            value={
-                              field.label
-                            }
-                            onChange={(e) =>
-                              updateFormField(
-                                index,
-                                'label',
-                                e.target.value
-                              )
-                            }
-                            placeholder="Weight"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                          />
-                        </div>
-
-                        {/* TYPE */}
-
-                        <div>
-                          <label className="block text-xs font-medium text-gray-600 mb-1">
-                            Field Type
-                          </label>
-
-                          <select
-                            value={
-                              field.type ||
-                              'text'
-                            }
-                            onChange={(e) =>
-                              updateFormField(
-                                index,
-                                'type',
-                                e.target.value
-                              )
-                            }
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                          >
-                            <option value="text">
-                              Text
-                            </option>
-
-                            <option value="number">
-                              Number
-                            </option>
-
-                            <option value="date">
-                              Date
-                            </option>
-
-                            <option value="time">
-                              Time
-                            </option>
-
-                            <option value="select">
-                              Select
-                            </option>
-
-                            <option value="textarea">
-                              Textarea
-                            </option>
-                          </select>
-                        </div>
-
-                        {/* REQUIRED */}
-
-                        <div className="flex items-end">
-
-                          <label className="flex items-center gap-2 text-sm text-gray-700">
-
-                            <input
-                              type="checkbox"
-                              checked={
-                                Boolean(
-                                  field.required
-                                )
-                              }
-                              onChange={(e) =>
-                                updateFormField(
-                                  index,
-                                  'required',
-                                  e.target.checked
-                                )
-                              }
-                              className="w-4 h-4 text-primary-500"
-                            />
-
-                            Required
-
-                          </label>
-
-                        </div>
-
-                      </div>
-
-                      {/* SELECT OPTIONS */}
-                      {field.type === 'select' && (
-                        <div className="mt-4">
-                          <label className="block text-xs font-medium text-gray-600 mb-1">
-                            Options
-                          </label>
-
-                          <input
-                            type="text"
-                            value={(field.options || []).join(', ')}
-                            onChange={(e) =>
-                              handleSelectOptionsChange(
-                                index,
-                                e.target.value
-                              )
-                            }
-                            placeholder="e.g. Small, Medium, Large"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                          />
-
-                          <p className="text-xs text-gray-400 mt-1">
-                            Enter options separated by commas.
-                          </p>
-                        </div>
-                      )}
-
-                      {/* FIELD PREVIEW */}
-                      <div className="mt-4">
-                        <label className="block text-xs font-medium text-gray-600 mb-1">
-                          Customer Field Preview
-                        </label>
-                        {renderFieldPreview(field)}
-                      </div>
-
-                      <div className="mt-4 flex justify-end">
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            removeFormField(
-                              index
-                            )
-                          }
-                          className="px-3 py-2 text-red-600 bg-red-50 rounded-lg hover:bg-red-100 flex items-center gap-2"
-                        >
-                          <FiTrash2 />
-                          Remove
-                        </button>
-
-                      </div>
-
-                    </div>
-                  )
-                )}
-
+              <div onClick={() => imageInputRef.current?.click()} className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer">
+                {uploadingImage ? 'Uploading...' : 'Click to upload'}
               </div>
             )}
+            <input type="file" ref={imageInputRef} onChange={handleImageUpload} className="hidden" />
+          </div>
+        </div>
 
+        {/* Metadata Config */}
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <div className="flex justify-between items-center border-b pb-4 mb-5">
+            <h3 className="text-lg font-semibold">Configuration</h3>
+            <div className="flex bg-gray-100 rounded-lg p-1">
+              <button type="button" onClick={() => setEditorMode('visual')} className={`px-4 py-1.5 text-sm rounded ${editorMode === 'visual' ? 'bg-white shadow' : 'text-gray-500'}`}>Visual</button>
+              <button type="button" onClick={() => setEditorMode('json')} className={`px-4 py-1.5 text-sm rounded ${editorMode === 'json' ? 'bg-white shadow' : 'text-gray-500'}`}>JSON</button>
+            </div>
           </div>
 
+          {editorMode === 'visual' ? (
+            <div className="space-y-6">
+              
+              {/* COMPLEX PRICING TOGGLES */}
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg space-y-3">
+                <h4 className="font-medium text-blue-900 flex items-center gap-2"><FiDollarSign /> Complex Pricing Options</h4>
+                
+                <label className="flex items-center gap-3">
+                  <input type="checkbox" checked={hasGenderPrice} onChange={(e) => setHasGenderPrice(e.target.checked)} className="w-4 h-4 text-primary-500 rounded" />
+                  <span className="text-sm font-medium text-blue-800">Enable Gender-Based Pricing (Male/Female rates)</span>
+                </label>
+
+                <label className="flex items-center gap-3">
+                  <input type="checkbox" checked={hasPerSqftPrice} onChange={(e) => setHasPerSqftPrice(e.target.checked)} className="w-4 h-4 text-primary-500 rounded" />
+                  <span className="text-sm font-medium text-blue-800">Enable Per Sq.Ft Pricing (Area based)</span>
+                </label>
+
+                <button 
+                  type="button" 
+                  onClick={applyComplexPricing}
+                  className="mt-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700"
+                >
+                  Apply Auto-Configuration to Metadata
+                </button>
+              </div>
+
+              {/* Dynamic Fields */}
+              <div className="flex justify-between items-center border-t pt-4">
+                <h4 className="font-medium">Custom Input Fields</h4>
+                <button type="button" onClick={addFormField} className="px-4 py-2 bg-primary-500 text-white rounded-lg text-sm flex items-center gap-2">+ Add Field</button>
+              </div>
+
+              {formData.metadata.formFields.map((field, index) => (
+                <div key={index} className="border border-gray-200 rounded-lg p-4 bg-gray-50 relative">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-2">
+                    <div>
+                      <label className="text-xs font-medium text-gray-600">Key</label>
+                      <input type="text" value={field.key || ''} onChange={(e) => updateFormField(index, 'key', e.target.value)} className="w-full px-2 py-1.5 border rounded" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-gray-600">Label</label>
+                      <input type="text" value={field.label || ''} onChange={(e) => updateFormField(index, 'label', e.target.value)} className="w-full px-2 py-1.5 border rounded" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-gray-600">Type</label>
+                      <select value={field.type || 'text'} onChange={(e) => updateFormField(index, 'type', e.target.value)} className="w-full px-2 py-1.5 border rounded">
+                        <option value="text">Text</option>
+                        <option value="number">Number</option>
+                        <option value="select">Select (Dropdown)</option>
+                        <option value="boolean">Checkbox</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center mt-5">
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!field.required} onChange={(e) => updateFormField(index, 'required', e.target.checked)} /> Required</label>
+                    </div>
+                  </div>
+
+                  {/* Select Options Manager */}
+                  {field.type === 'select' && (
+                    <div className="mt-3 p-3 bg-white border rounded-lg">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-gray-700">Dropdown Options (Value & Price)</span>
+                        <button type="button" onClick={() => addSelectOption(index)} className="text-xs text-primary-600 font-medium">+ Add Option</button>
+                      </div>
+                      {(field.options || []).map((opt, optIdx) => (
+                        <div key={optIdx} className="flex gap-2 mb-2">
+                          <input 
+                            type="text" 
+                            placeholder="Option Value (e.g. Basic)" 
+                            value={typeof opt === 'string' ? opt : opt.value} 
+                            onChange={(e) => updateSelectOption(index, optIdx, 'value', e.target.value)} 
+                            className="flex-1 px-2 py-1 text-sm border rounded" 
+                          />
+                          <input 
+                            type="number" 
+                            placeholder="Price" 
+                            value={typeof opt === 'object' ? opt.price : 0} 
+                            onChange={(e) => updateSelectOption(index, optIdx, 'price', parseFloat(e.target.value) || 0)} 
+                            className="w-24 px-2 py-1 text-sm border rounded" 
+                          />
+                          <button type="button" onClick={() => removeSelectOption(index, optIdx)} className="text-red-500 px-1"><FiTrash2 size={14}/></button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <button type="button" onClick={() => removeFormField(index)} className="absolute top-2 right-2 text-red-500"><FiTrash2 size={16}/></button>
+                </div>
+              ))}
+
+            </div>
+          ) : (
+            <div>
+              <p className="text-sm text-gray-500 mb-2">Advanced JSON Editor</p>
+              <textarea
+                value={metadataJson}
+                onChange={handleJsonChange}
+                className="w-full h-96 p-4 font-mono text-sm bg-gray-900 text-green-400 rounded-lg"
+                spellCheck={false}
+              />
+            </div>
+          )}
         </div>
 
-        {/* ACTIONS */}
-
-        <div className="bg-white rounded-xl shadow-sm p-6 flex items-center gap-3">
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-6 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition disabled:opacity-50 flex items-center gap-2"
-          >
-            <FiSave />
-
-            {saving
-              ? 'Saving...'
-              : id
-              ? 'Update Service'
-              : 'Save Service'}
+        {/* Actions */}
+        <div className="flex gap-3">
+          <button type="submit" disabled={saving} className="px-6 py-2 bg-primary-500 text-white rounded-lg flex items-center gap-2">
+            <FiSave /> {saving ? 'Saving...' : 'Save Service'}
           </button>
-
-          <Link
-            to="/services"
-            className="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition flex items-center gap-2"
-          >
-            <FiX />
-            Cancel
-          </Link>
-
+          <Link to="/services" className="px-6 py-2 border rounded-lg">Cancel</Link>
         </div>
-
       </form>
     </div>
   );

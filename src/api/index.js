@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 
 // In development, use relative path (Vite will proxy it)
 // In production, use the full URL
-  const API_URL =import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+  // const API_URL =import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+  const API_URL =import.meta.env.VITE_API_URL || "https://api.coolieglobal.com/api";
   
   const api = axios.create({
   baseURL: API_URL,

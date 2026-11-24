@@ -1,25 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  FiSearch,
-  FiUser,
-  FiPhone,
-  FiStar,
-  FiEye,
-  FiCheck,
-  FiBriefcase,
-  FiFileText,
-  FiShield,
-  FiClock,
-  FiActivity,
-  FiXCircle,
-  FiExternalLink,
-  FiTrash2,
-  FiRefreshCw,
-  FiDownload,
-} from 'react-icons/fi';
+import {FiSearch,FiUser,FiPhone,FiStar,FiEye,FiCheck,FiBriefcase,FiFileText,FiShield,FiClock,FiActivity,FiXCircle,FiExternalLink,FiTrash2,FiRefreshCw,FiDownload} from 'react-icons/fi';
 import toast from 'react-hot-toast';
-
 import api from '../../api';
 import Loader from '../../components/Common/Loader';
 import Pagination from '../../components/Common/Pagination';
@@ -69,26 +51,13 @@ const WorkersList = () => {
   const [documents, setDocuments] = useState([]);
 
   const [loading, setLoading] = useState(true);
-  const [documentsLoading, setDocumentsLoading] =
-    useState(false);
-
-  const [refreshing, setRefreshing] =
-    useState(false);
-
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-
-  const [profession, setProfession] =
-    useState('');
-
-  const [documentType, setDocumentType] =
-    useState('');
-
-  const [documentStatus, setDocumentStatus] =
-    useState('');
-
-  const [professions, setProfessions] =
-    useState([]);
-
+  const [profession, setProfession] = useState('');
+  const [documentType, setDocumentType] = useState('');
+  const [documentStatus, setDocumentStatus] = useState('');
+  const [professions, setProfessions] = useState([]);
   const [workerPagination, setWorkerPagination] =
     useState({
       currentPage: 1,

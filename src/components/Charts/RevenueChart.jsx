@@ -1,41 +1,28 @@
-import React from 'react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
-const data = [
-  { name: 'Jan', revenue: 4000 },
-  { name: 'Feb', revenue: 3000 },
-  { name: 'Mar', revenue: 5000 },
-  { name: 'Apr', revenue: 4500 },
-  { name: 'May', revenue: 6000 },
-  { name: 'Jun', revenue: 5500 },
-  { name: 'Jul', revenue: 7000 },
-];
+const RevenueChart = ({ data = [] }) => {
+  // Format "2026-11" to "Nov"
+  const formattedData = data.map(item => {
+    const [year, month] = item.month.split('-');
+    const date = new Date(year, month - 1);
+    return {
+      name: date.toLocaleString('default', { month: 'short' }),
+      revenue: parseFloat(item.revenue),
+    };
+  });
 
-const RevenueChart = () => {
   return (
-    <ResponsiveContainer width="100%" height={250}>
-      <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis dataKey="name" />
-        <YAxis />
-        <Tooltip />
-        <Line
-          type="monotone"
-          dataKey="revenue"
-          stroke="#0ea5e9"
-          strokeWidth={2}
-          dot={false}
-        />
-      </LineChart>
-    </ResponsiveContainer>
+    <div className="h-64">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={formattedData}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+          <XAxis dataKey="name" axisLine={false} tickLine={false} />
+          <YAxis axisLine={false} tickLine={false} />
+          <Tooltip formatter={(value) => `₹${value.toLocaleString()}`} />
+          <Line type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={3} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
   );
 };
 
