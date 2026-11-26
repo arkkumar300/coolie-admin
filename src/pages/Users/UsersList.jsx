@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiEdit2, FiTrash2, FiUser } from 'react-icons/fi';
+import { FiEdit2, FiEye, FiTrash2, FiUser } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../api';
 import Loader from '../../components/Common/Loader';
@@ -167,9 +167,9 @@ const UsersList = () => {
                   <td className="px-6 py-4 whitespace-nowrap text-right">
                     <button
                       className="text-blue-500 hover:text-blue-700 mr-3"
-                      title="Edit"
+                      title="View" 
                     >
-                      <FiEdit2 className="w-4 h-4" />
+                      <FiEye className="w-4 h-4" />
                     </button>
                     <button
                       className="text-red-500 hover:text-red-700"
