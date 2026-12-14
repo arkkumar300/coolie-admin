@@ -1,18 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  FiPlus, FiEdit2, FiTrash2, FiToggleLeft, FiToggleRight, 
-  FiSettings, FiEye, FiX, FiCalendar, FiClock, FiTag, 
-  FiDollarSign, FiCheckCircle, FiXCircle, FiList, FiInfo, FiMenu
-} from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiToggleLeft, FiToggleRight, FiSettings, FiEye, FiX, FiCalendar, FiClock, FiTag, FiDollarSign, FiCheckCircle, FiXCircle, FiList, FiInfo, FiMenu } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../../api';
 import Loader from '../../components/Common/Loader';
 import SearchBar from '../../components/Common/SearchBar';
 import Pagination from '../../components/Common/Pagination';
-import {DndContext,closestCenter,KeyboardSensor,PointerSensor,useSensor,useSensors} from '@dnd-kit/core';
-import {arrayMove,SortableContext,sortableKeyboardCoordinates,verticalListSortingStrategy,useSortable} from '@dnd-kit/sortable';
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import SignedImage from '../../components/SignedImage';
 
 // ── Sortable Row Component ──
 const SortableRow = ({ service, onView, onToggleStatus, onDelete, formatPrice, getFormFields, getPriceType }) => {
@@ -54,7 +51,7 @@ const SortableRow = ({ service, onView, onToggleStatus, onDelete, formatPrice, g
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           {service.image ? (
-            <img
+            <SignedImage
               src={service.image}
               alt={service.name || 'Service'}
               className="w-11 h-11 rounded-lg object-cover flex-shrink-0"
@@ -219,11 +216,11 @@ const ServicesList = () => {
 
     try {
       const movedItem = newServices[newIndex];
-      
+
       await api.patch(`/services/${movedItem.id}/position`, {
         position: newIndex,
       });
-      
+
       toast.success('Service order updated');
     } catch (error) {
       toast.error('Failed to save new order');
@@ -331,9 +328,9 @@ const ServicesList = () => {
               <SortableContext items={services.map((s) => s.id)} strategy={verticalListSortingStrategy}>
                 <tbody className="divide-y divide-gray-100">
                   {services.map((service) => (
-                    <SortableRow 
-                      key={service.id} 
-                      service={service} 
+                    <SortableRow
+                      key={service.id}
+                      service={service}
                       onView={handleView}
                       onToggleStatus={handleToggleStatus}
                       onDelete={handleDelete}
@@ -370,7 +367,7 @@ const ServicesList = () => {
       {showViewModal && selectedService && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={closeViewModal}>
           <div className="bg-white w-full max-w-5xl max-h-[90vh] rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            
+
             {/* MODAL HEADER */}
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
               <div className="flex items-center gap-3">

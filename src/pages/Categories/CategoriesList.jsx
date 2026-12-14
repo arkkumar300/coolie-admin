@@ -10,6 +10,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import categoryAPI from '../../api/categories';
+import SignedImage from '../../components/SignedImage';
 
 // ── Sortable Row Component ──
 const SortableRow = ({ category, onDelete }) => {
@@ -46,7 +47,7 @@ const SortableRow = ({ category, onDelete }) => {
       <td className="px-6 py-4 whitespace-nowrap">
         <div className="flex items-center">
           {category.image && (
-            <img
+            <SignedImage
               src={category.image}
               alt={category.name}
               className="w-8 h-8 rounded-lg object-cover mr-3"
@@ -64,8 +65,8 @@ const SortableRow = ({ category, onDelete }) => {
       <td className="px-6 py-4 whitespace-nowrap">
         <span
           className={`px-2 py-1 text-xs font-medium rounded-full ${category.isActive
-              ? 'bg-green-100 text-green-800'
-              : 'bg-gray-100 text-gray-800'
+            ? 'bg-green-100 text-green-800'
+            : 'bg-gray-100 text-gray-800'
             }`}
         >
           {category.isActive ? 'Active' : 'Inactive'}
@@ -150,8 +151,8 @@ const CategoriesList = () => {
       // For a single-item update route:
       const movedItem = newCategories[newIndex];
 
-      const payload = { sortOrder: newIndex}
-      console.log("payload::",payload);
+      const payload = { sortOrder: newIndex }
+      console.log("payload::", payload);
       const res = await categoryAPI.shortUpdate(movedItem.id, payload)
       console.log("rrr::", res)
       toast.success('Order updated');
@@ -214,7 +215,12 @@ const CategoriesList = () => {
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
                   {category.image && (
-                    <img src={category.image} alt={category.name} className="w-16 h-16 rounded-lg object-cover" />
+                    <SignedImage
+                      src={category.image}
+                      alt={category.name}
+                      className="w-8 h-8 rounded-lg object-cover mr-3"
+                    />
+
                   )}
                   <div>
                     <h3 className="font-semibold text-gray-800">{category.name}</h3>
